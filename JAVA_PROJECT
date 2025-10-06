@@ -1,0 +1,203 @@
+import java.io.*;
+import java.util.*;
+
+// ===== Abstract Base Class =====
+abstract class Person implements Serializable {
+    protected final int id;           // final keyword
+    protected String name;
+
+    public Person(int id, String name) { this.id = id; this.name = name; }
+
+    public final int getId() { return id; } // final method
+    public String getName() { return name; }
+
+    public abstract String getRole(); // abstract method for polymorphism
+}
+
+// ===== Candidate Class =====
+class Candidate extends Person {
+    private int votes;
+
+    public Candidate(int id, String name) {
+        super(id, name);
+        this.votes = 0;
+    }
+
+    public void addVote() { votes++; }
+    public int getVotes() { return votes; }
+
+    @Override
+    public String getRole() { return "Candidate"; }
+
+    @Override
+    public String toString() {
+        return String.format("Candidate{id=%d, name=%s, votes=%d}", id, name, votes);
+    }
+}
+
+// ===== Voter Class =====
+class Voter extends Person {
+    private final String password;
+    private boolean hasVoted;
+
+    public Voter(int id, String name, String password) {
+        super(id, name);
+        this.password = password;
+        this.hasVoted = false;
+    }
+
+    public boolean authenticate(String pwd) { return password.equals(pwd); }
+    public boolean hasVoted() { return hasVoted; }
+    public void setVoted(boolean voted) { this.hasVoted = voted; }
+
+    @Override
+    public String getRole() { return "Voter"; }
+}
+
+// ===== Custom Exception =====
+class ElectionException extends Exception {
+    public ElectionException(String msg) { super(msg); }
+}
+
+// ===== Main EVoting System =====
+public class EVotingSystem {
+    private static int nextId = 100;
+    private static final String DATA_FILE = "election_data.ser";
+
+    private List<Voter> voters = new ArrayList<>();
+    private List<Candidate> candidates = new ArrayList<>();
+
+    // Constructor: Load existing data if available
+    public EVotingSystem() { loadData(); }
+
+    // --- Core Features ---
+    public Voter registerVoter(String name, String password) {
+        Voter v = new Voter(nextId++, name, password);
+        voters.add(v);
+        saveData();
+        return v;
+    }
+
+    public Candidate registerCandidate(String name) {
+        Candidate c = new Candidate(nextId++, name);
+        candidates.add(c);
+        saveData();
+        return c;
+    }
+
+    public void castVote(int voterId, String password, int candidateId) throws ElectionException {
+        Voter v = findVoter(voterId);
+        if (v == null) throw new ElectionException("Voter not found");
+        if (!v.authenticate(password)) throw new ElectionException("Invalid password");
+        if (v.hasVoted()) throw new ElectionException("Voter already voted");
+
+        Candidate c = findCandidate(candidateId);
+        if (c == null) throw new ElectionException("Candidate not found");
+
+        c.addVote();
+        v.setVoted(true);
+        saveData();
+    }
+
+    public void showResults() {
+        candidates.sort((a, b) -> b.getVotes() - a.getVotes());
+        System.out.println("\n--- Election Results ---");
+        for (Candidate c : candidates)
+            System.out.println(c.getName() + " → " + c.getVotes() + " votes");
+        if (!candidates.isEmpty())
+            System.out.println("Winner: " + candidates.get(0).getName());
+    }
+
+    // --- Helpers ---
+    private Voter findVoter(int id) {
+        for (Voter v : voters) if (v.getId() == id) return v;
+        return null;
+    }
+
+    private Candidate findCandidate(int id) {
+        for (Candidate c : candidates) if (c.getId() == id) return c;
+        return null;
+    }
+
+    // --- File storage ---
+    @SuppressWarnings("unchecked")
+    private void loadData() {
+        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(DATA_FILE))) {
+            voters = (List<Voter>) ois.readObject();
+            candidates = (List<Candidate>) ois.readObject();
+            System.out.println("Data loaded successfully.");
+        } catch (Exception e) {
+            voters = new ArrayList<>();
+            candidates = new ArrayList<>();
+        }
+    }
+
+    private void saveData() {
+        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(DATA_FILE))) {
+            oos.writeObject(voters);
+            oos.writeObject(candidates);
+        } catch (IOException e) {
+            System.out.println("Error saving data: " + e.getMessage());
+        }
+    }
+
+    // --- Main Console Menu ---
+    public static void main(String[] args) {
+        EVotingSystem system = new EVotingSystem();
+        Scanner sc = new Scanner(System.in);
+        boolean run = true;
+
+        System.out.println("===== E-VOTING SYSTEM =====");
+
+        while (run) {
+            System.out.println("\n1. Register Voter");
+            System.out.println("2. Register Candidate");
+            System.out.println("3. Cast Vote");
+            System.out.println("4. Show Results");
+            System.out.println("5. Exit");
+            System.out.print("Enter choice: ");
+            int ch = sc.nextInt();
+            sc.nextLine();
+
+            try {
+                switch (ch) {
+                    case 1 -> {
+                        System.out.print("Voter Name: ");
+                        String vn = sc.nextLine();
+                        System.out.print("Password: ");
+                        String pw = sc.nextLine();
+                        Voter v = system.registerVoter(vn, pw);
+                        System.out.println("Voter Registered! ID: " + v.getId());
+                    }
+                    case 2 -> {
+                        System.out.print("Candidate Name: ");
+                        String cn = sc.nextLine();
+                        Candidate c = system.registerCandidate(cn);
+                        System.out.println("Candidate Registered! ID: " + c.getId());
+                    }
+                    case 3 -> {
+                        System.out.print("Voter ID: ");
+                        int vid = sc.nextInt(); sc.nextLine();
+                        System.out.print("Password: ");
+                        String pass = sc.nextLine();
+                        System.out.print("Candidate ID: ");
+                        int cid = sc.nextInt();
+                        system.castVote(vid, pass, cid);
+                        System.out.println("Vote Cast Successfully!");
+                    }
+                    case 4 -> system.showResults();
+                    case 5 -> run = false;
+                    default -> System.out.println("Invalid choice.");
+                }
+            } catch (ElectionException e) {
+                System.out.println("Error: " + e.getMessage());
+            } catch (Exception e) {
+                System.out.println("Unexpected Error: " + e);
+            }
+        }
+
+        System.gc(); // explicitly call GC() for demonstration
+        System.out.println("System closed. Thank you!");
+        sc.close();
+    }
+}
